@@ -5,7 +5,7 @@ const go = (pg, t) => pg.evaluate(t => { const b = [...document.querySelectorAll
 const BASE = process.env.BASE || 'https://ace9x.github.io/edgepro-web/', OUT = process.env.OUT || '/workspace/edgepro-shots'; fs.mkdirSync(OUT, { recursive: true });
 // ESPN's CDN rejects the 'HeadlessChrome' client hint, so the test browser presents normal Chrome hints (real users are unaffected).
 const HDR = { 'sec-ch-ua': '"Chromium";v="140", "Google Chrome";v="140"' };
-const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 412, height: 900 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36', permissions: ['clipboard-read', 'clipboard-write'], extraHTTPHeaders: HDR }); await ctx.addInitScript(() => { if (!localStorage.getItem('ep_consent')) localStorage.setItem('ep_consent', JSON.stringify({ v: '2026-10-22', at: new Date().toISOString() })); }); 
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 412, height: 900 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36', permissions: ['clipboard-read', 'clipboard-write'], extraHTTPHeaders: HDR }); await ctx.addInitScript(() => { if (!localStorage.getItem('ep_consent')) localStorage.setItem('ep_consent', JSON.stringify({ v: '2026-10-28', at: new Date().toISOString() })); localStorage.setItem('ep_whats', '"2026-12-05"'); }); 
 const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const shot = n => p.screenshot({ path: `${OUT}/${n}.png` }); const E = (f, a) => p.evaluate(f, a);
@@ -17,7 +17,7 @@ for (const lg of ['mlb', 'nfl', 'nba', 'nhl', 'wnba', 'ncaaf', 'ncaab', 'soccer'
 console.log('INFO slate', JSON.stringify(counts));
 ok(Object.values(counts).filter(c => c.n > 0).length >= 4 && Object.values(counts).every(c => !c.err), 'live ESPN scoreboards load for 4+ leagues with no errors');
 // pick league with most odds + poly for remaining tests
-const best = Object.entries(counts).sort((a, b) => (b[1].poly * 10 + b[1].odds) - (a[1].poly * 10 + a[1].odds))[0][0]; await loadLg(best);
+const best = Object.entries(counts).sort((a, b) => (b[1].poly * 10 + b[1].odds) - (a[1].poly * 10 + a[1].odds))[0][0]; await loadLg(best); await go(p, 'scores'); await p.waitForTimeout(800); // Today is the default tab; game cards live on Games
 ok(await p.locator('.card[data-ev]').count() === counts[best].n, `${best}: ${counts[best].n} game cards rendered`);
 ok(await p.isVisible('#stamp') && /updated \d/.test(await p.textContent('#stamp')), 'data source + timestamp label shown'); await shot('01-scoreboard');
 const dk = await E(() => EP.events.find(e => e.odds)); ok(dk && /DraftKings|ESPN/.test(dk.odds.provider) && dk.odds.ml.home.close, `real odds: ${dk?.name} ${dk?.odds.provider} ML ${dk?.odds.ml.away.close}/${dk?.odds.ml.home.close}`);
@@ -27,7 +27,7 @@ await go(p, 'odds'); await p.waitForTimeout(500); ok(await p.isVisible('text=+EV
 ok(await E(() => Object.keys(JSON.parse(localStorage.ep_hist || '{}')).length > 0), 'line-movement snapshots stored client-side');
 await go(p, 'desk'); await p.waitForTimeout(1500); const g = await p.locator('.grade').count(); ok(g > 0, `desk graded ${g} picks`);
 await p.locator('details:has(ul.why)').first().click(); ok(await p.locator('ul.why li').count() >= 3, 'reasoning stack shown'); await shot('03-desk');
-await go(p, 'tools'); await p.fill('#tA', '-150'); await p.fill('#tB', '+130'); await p.fill('#tX', '+140'); ok(/No-vig fair: 58\.0%/.test(await p.textContent('#tOut')), 'no-vig calc: -150/+130 → 58.0% fair'); await shot('04-tools');
+await go(p, 'tools'); await p.fill('#tA', '-150'); await p.fill('#tB', '+130'); await p.fill('#tX', '+140'); ok(/No-vig fair[^:]*: 58\.0%/.test(await p.textContent('#tOut')), 'no-vig calc: -150/+130 → 58.0% fair'); await shot('04-tools');
 // bet tracker
 await go(p, 'scores'); await p.locator('[data-act=track]').first().click(); if (!C_.parseAm(await p.inputValue('#bP'))) await p.fill('#bP', '-110'); await p.click('#bSave'); await p.waitForTimeout(500);
 await go(p, 'bets'); ok(await p.locator('text=open').count() > 0 || await p.locator('td b.mv-up, td b.mv-dn').count() > 0, 'bet tracked in ledger');

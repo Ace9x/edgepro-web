@@ -38,4 +38,4 @@ export function init(ctx) { X = ctx;
     if (dx < -60 || (dx < -20 && v > 0.3)) row.classList.add('open'); else row.classList.remove('open'); setTimeout(() => { if (row) row.style.transition = ''; }, 220); sx = null; });
   window.EPK = { open }; }
 /** #5 tab change through a View Transition where supported */
-export const transition = f => (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.startViewTransition(f) : f());
+export const transition = f => { if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return f(); const t = document.startViewTransition(f); [t.ready, t.finished, t.updateCallbackDone].forEach(x => x?.catch(() => {})); return t; }; // a newer tap skips the running transition: that's expected, not an error
