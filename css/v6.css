@@ -1,0 +1,39 @@
+/* v6 (Dec 5 2026): section helper, Polymarket board, Report a bug, off-season chips. Same Highbeam language: black, signal green, amber, pills. */
+.helper{background:#0F0F10;border:1px solid #1C1C1E;border-radius:16px;margin:8px 0 12px;padding:0 14px}
+.helper summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;color:#A1A1A6;font-size:14px}
+.helper summary::-webkit-details-marker{display:none}
+.helper summary b{color:#fff}
+.helper summary .ds-ic{color:#06C167;transform:rotate(90deg)}
+.helper[open] summary{color:#fff}
+.helper p{margin:0 0 8px;color:#D1D1D6;font-size:14px;line-height:1.45}
+.helper ul{margin:0 0 10px;padding-left:18px;color:#A1A1A6;font-size:13px;line-height:1.5}
+.helper li{margin:2px 0}
+.helper .lnk{color:#06C167;background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer;min-height:32px}
+.chip.off{opacity:.55}.chip.off small{font-size:11px;font-weight:600;margin-left:4px;color:#8E8E93}.chip.on.off small{color:#555}
+.offseason .state{padding:18px 6px}.offseason .actions{flex-wrap:wrap;gap:8px}
+/* Polymarket board */
+.pm-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.pm-row{background:#0F0F10;border-radius:14px;padding:12px;border-left:3px solid #3A3A3C}
+.pm-row.v-play{border-left-color:#06C167}.pm-row.v-lean{border-left-color:#FFB020}
+.pm-q{display:flex;flex-direction:column;gap:2px;min-width:0}.pm-q b{font-size:15px;overflow-wrap:anywhere}.pm-o{font-size:13px;color:#A1A1A6}.pm-o b{color:#fff;font-size:13px}
+.pm-n{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:8px;align-items:end;margin-top:10px}
+.pm-n span{display:flex;flex-direction:column;min-width:0}.pm-n small{font-size:11px;color:#8E8E93;text-transform:uppercase;letter-spacing:.04em}.pm-n b{font-size:17px}
+.pm-n .pm-v{display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:32px;padding:0 12px;border-radius:999px;font-weight:900;font-size:13px;letter-spacing:.04em;background:#2A2A2D;color:#A1A1A6}
+.v-play .pm-v{background:#06C167;color:#000}.v-lean .pm-v{background:#FFB020;color:#000}
+.pm-why{margin-top:6px}
+/* Report a bug */
+.bug .fl{display:flex;flex-direction:column;gap:6px;margin:12px 0 0;font-weight:600;font-size:14px}
+.bug textarea,.bug input[type=email],.bug input:not([type]){width:100%;box-sizing:border-box;background:#0F0F10;color:#fff;border:1px solid #2A2A2D;border-radius:12px;padding:12px;font:16px Inter,system-ui,sans-serif}
+.bug textarea:focus,.bug input:focus{outline:2px solid #06C167;outline-offset:1px}
+.bug .shots-h{margin-top:14px}
+.bug .bug-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.bug .bug-btns .btn{min-height:44px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.bug-shots{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.bug-shots figure{position:relative;margin:0;width:96px;height:150px;border-radius:10px;overflow:hidden;background:#0F0F10}
+.bug-shots img{width:100%;height:100%;object-fit:cover;object-position:top}
+.bug-shots .icon-btn{position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;border:0;display:grid;place-items:center}
+.bug .ck{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:13px;color:#A1A1A6;line-height:1.4}.bug .ck input{width:20px;height:20px;flex:none;accent-color:#06C167}
+.bug .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cap-stage{position:fixed;left:-10000px;top:0;background:#000;color:#fff;padding:12px;font-family:Inter,system-ui,sans-serif}
+.ace-btn .ds-ic{color:#000!important}.ace-btn{min-width:48px}
+.cap-stage *{animation:none!important;transition:none!important}.cap-stage .fade-in,.cap-stage .card{opacity:1!important;transform:none!important}
+.pm-more summary{min-height:44px;display:flex;align-items:center;color:#06C167;font-weight:700;cursor:pointer}

@@ -26,32 +26,38 @@ export function parseEvent(e, lg, path) {
     home: team(H), away: team(A), odds, venue: c.venue ? { name: c.venue.fullName, city: c.venue.address?.city, state: c.venue.address?.state, indoor: c.venue.indoor } : null,
     league_name: e.season?.slug, broadcast: c.broadcasts?.[0]?.names?.[0] };
 }
+const seasonOf = {};
+/** months (0 = Jan) when a league has no games; used only before ESPN's own season window has loaded */
+export const OFF_MONTHS = { mlb: [10, 11, 0, 1], wnba: [10, 11, 0, 1, 2, 3], nfl: [2, 3, 4, 5, 6, 7], ncaaf: [1, 2, 3, 4, 5, 6, 7], ncaab: [4, 5, 6, 7, 8, 9], nhl: [6, 7, 8], nba: [6, 7, 8] };
 export async function scoreboard(lg, date) {
   const L = LEAGUES[lg]; const paths = L.multi || [L.p]; const dq = date ? '&dates=' + ymd(date) : '';
   // three ESPN hosts with the same public JSON: site.web API, site API, and the CDN core feed (failover in that order; site.web first because site.api is CORS-blocked in some browsers)
   const q = `${(L.q || '').replace(/^&/, '')}${dq}`.replace(/^&/, ''), qs = q ? '?' + q : '';
-  const src = p => [{ name: 'ESPN site.web API', run: () => j(`https://site.web.api.espn.com/apis/site/v2/sports/${p}/scoreboard${qs}`).then(d => d.events) },
-    { name: 'ESPN site API', run: () => fetch(`https://site.api.espn.com/apis/site/v2/sports/${p}/scoreboard${qs}`).then(r => { if (!r.ok) throw new Error(r.status + ' site.api'); return r.json(); }).then(d => d.events) },
+  const keep = p => d => { if (d?.leagues?.[0]?.season) seasonOf[p] = d.leagues[0].season; return d.events; }; // remember the season window so off-season leagues say so plainly
+  const src = p => [{ name: 'ESPN site.web API', run: () => j(`https://site.web.api.espn.com/apis/site/v2/sports/${p}/scoreboard${qs}`).then(keep(p)) },
+    { name: 'ESPN site API', run: () => fetch(`https://site.api.espn.com/apis/site/v2/sports/${p}/scoreboard${qs}`).then(r => { if (!r.ok) throw new Error(r.status + ' site.api'); return r.json(); }).then(keep(p)) },
     // CDN core feed has no NHL or soccer route (404, checked in a real browser); those leagues skip it
     ...(p.startsWith('soccer') || p === 'hockey/nhl' ? [] : [{ name: 'ESPN CDN feed', run: () => j(`https://cdn.espn.com/core/${p.split('/')[1]}/scoreboard?xhr=1${q ? '&' + q : ''}`).then(d => d.content?.sbData?.events) }]),
     { name: 'EdgePro relay (ESPN, server-side)', run: () => { const u = new URLSearchParams({ p }); for (const [k, v] of new URLSearchParams(q)) if (['dates', 'groups', 'limit'].includes(k)) u.set(k, v); return j(`https://czjwiudbasqwlwvezmaz.supabase.co/functions/v1/ep-sb?${u}`).then(d => d.events); } }].map(x => ({ ...x, ok: v => Array.isArray(v) }));
   const res = await Promise.allSettled(paths.map(p => F.pull('Scores', `sb:${p}:${dq}`, src(p)).then(r => ({ r, ev: (r.v || []).map(e => parseEvent(e, lg, p)) }))));
   if (res.every(r => r.status === 'rejected')) throw res[0].reason;
-  const ok = res.filter(r => r.status === 'fulfilled').map(r => r.value); scoreboard.meta = { source: ok[0]?.r.source, at: Math.min(...ok.map(x => x.r.at)), cached: ok.some(x => x.r.cached) };
+  const ok = res.filter(r => r.status === 'fulfilled').map(r => r.value); scoreboard.meta = { source: ok[0]?.r.source, at: Math.min(...ok.map(x => x.r.at)), cached: ok.some(x => x.r.cached), season: L.multi ? null : seasonOf[paths[0]] || null };
   return ok.flatMap(x => x.ev).sort((a, b) => a.start.localeCompare(b.start));
 }
 export const eventFinal = async (path, id) => { if (!path || !id) throw new Error("no ESPN event for this bet"); const d = await j(`https://site.api.espn.com/apis/site/v2/sports/${path}/summary?event=${id}`); const c = d.header.competitions[0]; const H = c.competitors.find(t => t.homeAway === 'home'), A = c.competitors.find(t => t.homeAway === 'away'); return { completed: c.status.type.completed, home: +H.score, away: +A.score }; };
 // ---------- Polymarket (gamma API, CORS open) ----------
 const polyCache = {};
 export async function polyEvents(lg) {
-  const tag = LEAGUES[lg].poly; if (!tag) return [];
+  const tag = LEAGUES[lg].poly; if (!tag || (OFF_MONTHS[lg] || []).includes(new Date().getMonth())) return []; // off-season: no game markets to scan
   if (polyCache[tag] && Date.now() - polyCache[tag].t < 60000) return polyCache[tag].v;
-  const r = await F.pull('Polymarket', 'poly:' + tag, [{ name: 'Polymarket Gamma API (games)', run: () => polyGames(tag), ok: v => Array.isArray(v) && v.length > 0 }, { name: 'Polymarket Gamma API (league tag)', run: () => j(`https://gamma-api.polymarket.com/events?tag_slug=${tag}&closed=false&limit=100&order=startDate&ascending=false`), ok: Array.isArray }]);
+  const r = await F.pull('Polymarket', 'poly:' + tag, [{ name: 'Polymarket Gamma API (league games)', run: () => polyGames(tag, POLY_TAG[tag] || tag), ok: v => Array.isArray(v) && v.length > 0 }, { name: 'Polymarket Gamma API (all games scan)', run: () => polyGames(tag, 'games', 1500), ok: v => Array.isArray(v) && v.length > 0 }, { name: 'Polymarket Gamma API (league tag)', run: () => j(`https://gamma-api.polymarket.com/events?tag_slug=${tag}&closed=false&limit=100&order=startDate&ascending=false`), ok: Array.isArray }]);
   const v = r.v; v.fetchedAt = r.at; polyCache[tag] = { t: Date.now(), v }; return v;
 }
 // game events live under the "games" tag; the league tag alone returns mostly futures (API caps at 100 per page)
-async function polyGames(tag) { const iso = d => new Date(d).toISOString().slice(0, 19) + 'Z', out = [];
-  for (let off = 0; off < 600; off += 100) { const pg = await j(`https://gamma-api.polymarket.com/events?tag_slug=games&closed=false&limit=100&offset=${off}&end_date_min=${iso(Date.now() - 864e5)}&end_date_max=${iso(Date.now() + 5 * 864e5)}`);
+// Dec 2026: the shared "games" tag now holds 1,000+ events a week (NBA sat past #900), so each league's own tag is asked first; slug prefix still decides the league
+const POLY_TAG = { cbb: 'ncaa-basketball' };
+async function polyGames(tag, tagSlug = 'games', max = 500) { const iso = d => new Date(d).toISOString().slice(0, 19) + 'Z', out = [];
+  for (let off = 0; off < max; off += 100) { const pg = await j(`https://gamma-api.polymarket.com/events?tag_slug=${tagSlug}&closed=false&limit=100&offset=${off}&end_date_min=${iso(Date.now() - 864e5)}&end_date_max=${iso(Date.now() + 5 * 864e5)}`);
     out.push(...pg.filter(x => x.slug?.startsWith(tag + '-'))); if (pg.length < 100) break; } return out; }
 export function matchPoly(ev, list) {
   const ds = [0, 1, -1].map(k => new Date(new Date(ev.start).getTime() + k * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })), endsD = sl => ds.some(d => sl.endsWith(d));

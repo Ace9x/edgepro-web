@@ -32,3 +32,14 @@ test('self-learning: summarize counts losses and pushes honestly', () => {
   const s = C.summarize([{ result: 'win', units: 1, clv: 2, conf: 0.6 }, { result: 'loss', units: -1, clv: -1 }, { result: 'push', units: 0 }, { conf: 0.6 }]).all;
   assert.deepEqual([s.w, s.l, s.p, s.hit, s.units, s.avgClv], [1, 1, 1, 0.5, 0, 0.5]);
 });
+// Dec 5 2026 regressions
+import fs from 'node:fs';
+test('no live code hidden behind a // comment (Oct 28 bug: grades lost their sources; settle/snapshot never ran)', () => {
+  for (const f of fs.readdirSync(new URL('../js/', import.meta.url))) { const src = fs.readFileSync(new URL('../js/' + f, import.meta.url), 'utf8');
+    for (const [i, l] of src.split('\n').entries()) { const m = l.match(/(?<![:"'`\\/])\/\/ (.*)$/); if (!m) continue;
+      assert.ok(!/(sources: \[|S\.err = null|snapshot\(\)|await autoSettle)/.test(m[1]), `${f}:${i + 1} has code inside a comment: ${m[1].slice(0, 80)}`); } }
+});
+test('soccer 3-way de-vig: draw removed before fair %, sums to 1', () => {
+  const d = C.devig([105, 235, 240]); assert.ok(Math.abs(d.probs.reduce((a, b) => a + b, 0) - 1) < 1e-9); assert.ok(d.probs[0] < 0.5);
+  assert.equal(C.arb(105, 235).isArb, true); // a 2-way check on a 3-way market would call this an arb; the app now skips 3-way markets
+});

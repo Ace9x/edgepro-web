@@ -49,7 +49,7 @@ export async function teamSchedule(path, id, season) {
 const num = v => { if (v == null) return NaN; const m = String(v).match(/^(\d+)-\d+$/); return m ? +m[1] : parseFloat(v); };
 /** Answer a question. Returns { kind, title, value, sub, series:[{x,v,label}], line, src, rows } or { error } */
 export async function answer(q) {
-  const p = parse(q); if (!p.name) return { error: 'Name a player or team, e.g. "Mitchell points last 5" or "Jets record at home".' };
+  const p = parse(q); if (!p.name) return { error: 'Name a player or team, e.g. "Brunson points last 5" or "Jets record at home".' };
   const r = await search(p.name); const wantTeam = !p.stat;
   let hit = wantTeam ? r.teams[0] || r.players[0] : r.players[0] || r.teams[0];
   if (!hit) return { error: `No ESPN player or team matched "${p.name}". Try a full name.` };
@@ -87,4 +87,4 @@ async function playerAnswer(p, cands) {
     rows: sl.map(x => [new Date(x.date).toLocaleDateString([], { month: 'short', day: 'numeric' }), `${x.at === 'vs' ? 'vs' : '@'} ${x.opp || ''}`, String(x.v)]),
     src: log.src?.name ? log.src : { name: 'ESPN game log', url: `https://www.espn.com/${lgName.toLowerCase()}/player/gamelog/_/id/${hit.id}` } }; }
 }
-export const EXAMPLES = ['Mitchell points last 5', 'Jets record at home', 'Aaron Judge home runs last 10', 'Celtics last 10', 'Jokic rebounds over 11.5', 'McDavid shots last 10'];
+export const EXAMPLES = ['Brunson points last 5', 'Jets record at home', 'Aaron Judge home runs last 10', 'Celtics last 10', 'Jokic rebounds over 11.5', 'McDavid shots last 10'];

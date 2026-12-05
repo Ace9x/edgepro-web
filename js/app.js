@@ -7,6 +7,7 @@ import * as L from './learn.js';
 import * as A from './account.js';
 import * as I from './intel.js';
 import * as V4 from './v4.js';
+import * as V6 from './v6.js';
 const $ = s => document.querySelector(s), V = $('#view');
 const clean = v => typeof v === 'string' ? v.replace(/[<>`]/g, '').slice(0, 2000) : Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)])) : v; // user text never carries markup (XSS defence in depth)
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('ep_' + k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem('ep_' + k, JSON.stringify(clean(v))) };
@@ -16,7 +17,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const pct = p => (p == null ? '—' : (p * 100).toFixed(1) + '%');
 export const fmtD = (iso, o) => { const d = new Date(iso); return iso && !isNaN(d) ? d.toLocaleDateString([], o || { month: 'short', day: 'numeric' }) : ''; };
 const tm = iso => new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-const S = window.EP = { league: LS.get('league', 'mlb'), tab: 'today', events: [], poly: {}, kalshi: null, fetched: null, err: null, dayOff: 0 };
+const S = window.EP = { league: LS.get('league', null) || (() => { const n = new Date(), m = n.getMonth(); return !D.OFF_MONTHS.nfl.includes(m) && [0, 1, 4].includes(n.getDay()) ? 'nfl' : !D.OFF_MONTHS.nba.includes(m) ? 'nba' : 'mlb'; })(), tab: 'today', events: [], poly: {}, kalshi: null, fetched: null, err: null, dayOff: 0 };
 
 // ---------- loading ----------
 async function load() {
@@ -27,7 +28,9 @@ async function load() {
     const [ev, pl, k] = await Promise.all([D.scoreboard(lg, date), D.polyEvents(lg).catch(e => (S.polyErr = e.message, [])), D.kalshi(lg)]);
     if (lg !== S.league) return;
     S.events = ev; S.kalshi = k; S.poly = {}; S.kal = {}; ev.forEach(e => { S.poly[e.id] = D.matchPoly(e, pl); S.kal[e.id] = D.matchKalshi(e, k); });
-    await V4.fillOdds(S.events).catch(() => 0); await V4.loadBooks(S).catch(() => 0); V4.loadPeriods(S).then(() => render()).catch(() => 0); S.src = D.scoreboard.meta; S.fetched = D.scoreboard.meta?.at ? new Date(D.scoreboard.meta.at) : null; // only the feed's own time, never 'now' S.err = null; S.lastOk = Date.now(); snapshot(); await autoSettle(); if ((await L.gradeOpen(S.events, D.eventFinal, closeFor).catch(() => 0)) && A.user) A.syncNow().catch(() => {});
+    S.src = D.scoreboard.meta; S.fetched = D.scoreboard.meta?.at ? new Date(D.scoreboard.meta.at) : null; /* only the feed's own time, never 'now' */ S.err = null; S.failSince = null; S.lastOk = Date.now(); render(); // first paint as soon as scores land; odds enrichment below can be slow
+    await V4.fillOdds(S.events).catch(() => 0); if (lg !== S.league) return; await V4.loadBooks(S).catch(() => 0); if (lg !== S.league) return; V4.loadPeriods(S).then(() => lg === S.league && render()).catch(() => 0);
+    snapshot(); await autoSettle(); if ((await L.gradeOpen(S.events, D.eventFinal, closeFor).catch(() => 0)) && A.user) A.syncNow().catch(() => {});
   } catch (e) { S.err = e.message; S.errAt = Date.now(); S.failSince ||= Date.now(); }
   if (!S.err) S.failSince = null;
   S.busy = false; V4.alerts(S); render();
@@ -65,11 +68,12 @@ function closeFor(ev, b) { const o = ev.odds; if (!o) return null; if (b.market 
 function markets(e) {
   const o = e.odds, P = S.poly[e.id], K = S.kal[e.id], out = [];
   if (o?.ml.home?.close != null && o.ml.away?.close != null) {
-    const nv = C.noVig(o.ml.home.close, o.ml.away.close);
+    const dr = o.ml.draw?.close, d3 = dr != null && C.devig([o.ml.home.close, o.ml.away.close, dr]); // soccer moneylines are 3-way: de-vig with the draw or both sides look ~15 pts too likely
+    const nv = d3 ? { p1: d3.probs[0], p2: d3.probs[1], hold: d3.hold } : C.noVig(o.ml.home.close, o.ml.away.close);
     for (const sd of ['away', 'home']) { const team = e[sd];
       const quotes = [{ book: o.provider, price: o.ml[sd].close }]; if (P?.mlAsk?.[sd]) quotes.push({ book: `Polymarket ${Math.round(P.mlAsk[sd] * 100)}¢ ask`, price: C.probToAm(P.mlAsk[sd]), prob: P.mlAsk[sd], exec: true }); if (K?.[sd]) quotes.push({ book: 'Kalshi', price: C.probToAm(K[sd]), prob: K[sd] });
       const src = [{ name: o.provider + ' no-vig', prob: sd === 'home' ? nv.p1 : nv.p2 }]; if (P?.ml) src.push({ name: 'Polymarket mid', prob: P.ml[sd] }); if (K?.[sd]) src.push({ name: 'Kalshi', prob: K[sd] });
-      out.push({ key: `${e.id}|ml|${sd}`, e, market: 'ml', side: sd, label: `${team.abbr} ML`, price: o.ml[sd].close, open: o.ml[sd].open, quotes, src, hold: nv.hold }); }
+      out.push({ key: `${e.id}|ml|${sd}`, e, market: 'ml', side: sd, label: `${team.abbr} ML`, price: o.ml[sd].close, open: o.ml[sd].open, quotes, src, hold: nv.hold, threeWay: !!d3 }); }
   }
   if (o?.total.over?.close != null) {
     const L = o.total.line, nv = C.noVig(o.total.over.close, o.total.under.close), pt = P?.totals.find(t => t.line === L);
@@ -91,7 +95,7 @@ function markets(e) {
 const userSrc = k => LS.get('usrc', {})[k] || [];
 function grade(m) {
   const extra = userSrc(m.key); const w = S.wx?.[m.e.id];
-  return C.gradePick({ cal: L.calibration(), sport: m.e.league, market: m.market, side: m.label, price: m.best?.price ?? m.price, // grade at the best executable price shown sources: [...m.src, ...extra],
+  return C.gradePick({ cal: L.calibration(), sport: m.e.league, market: m.market, side: m.label, price: m.best?.price ?? m.price, /* grade at the best executable price shown */ sources: [...m.src, ...extra],
     gate: V4.gateOk(m.e), wind: w && !w.indoor ? { mph: w.mph, blowingIn: LS.get('windIn', {})[m.e.id] ?? null } : null });
 }
 
@@ -111,7 +115,7 @@ function gameCard(e) {
   const fav = V4.isFav(e);
   return `<div class="card" data-ev="${e.id}">${e.state === 'in' ? V4.progress(e) : ''}<div class="status"><span>${st}</span><span>${esc(e.broadcast || '')}<button class="fav-star${fav ? ' on' : ''}" data-act="fav" data-id="${e.id}" aria-pressed="${fav}" aria-label="${fav ? 'Unfollow' : 'Follow'} this game">${ic('star')}</button>${e.path.startsWith('soccer') ? ' · ' + esc(e.path.split('/')[1]) : ''}</span></div><div class="game">${t('away')}${t('home')}</div>
   ${o ? `<div class="oddrow${stale() ? ' stale' : ''}" data-age><div class="od">MONEYLINE<b data-px="${e.id}|ml" class="ml2"><span>${esc(e.away.abbr)} ${C.fmtAm(o.ml.away?.close)}</span><span>${esc(e.home.abbr)} ${C.fmtAm(o.ml.home?.close)}</span></b>${mv(o.ml.home?.open, o.ml.home?.close)}</div><div class="od">SPREAD<b data-px="${e.id}|sp">${o.spread.home?.line != null ? e.home.abbr + ' ' + (o.spread.home.line > 0 ? '+' : '') + o.spread.home.line : '—'}</b>${C.fmtAm(o.spread.home?.close)}</div><div class="od">TOTAL<b data-px="${e.id}|tot">${o.total.line ?? '—'}</b>${o.total.over?.openLine != null && o.total.over.openLine !== o.total.line ? `<span class="small">opened ${o.total.over.openLine}</span>` : C.fmtAm(o.total.over?.close)}</div></div>
-  <div class="src">${esc(o.provider)}${o.failover ? '' : ' via ESPN'}${V4.fairTxt(e, C)} · <span class="age${stale() ? ' st' : ''}">${stale() ? ic('clock') + ' stale · ' : ''}${ageTxt()}</span>${P?.ml ? ` · <span class="credit">Data: Polymarket</span> ${e.away.abbr} ${pct(P.ml.away)} / ${e.home.abbr} ${pct(P.ml.home)}` : ''}${S.kal?.[e.id] ? ' · <span class="credit">Data: Kalshi</span>' : ''}</div>` : '<div class="src">No odds posted on ESPN for this game.</div>'}
+  <div class="src">${esc(o.provider)}${o.failover ? '' : ' via ESPN'}${V4.fairTxt(e, C)} · <span class="age${stale() ? ' st' : ''}">${stale() ? ic('clock') + ' stale · ' : ''}${ageTxt()}</span>${P?.ml ? ` · <span class="credit">Data: Polymarket</span> ${e.away.abbr} ${pct(P.ml.away)} / ${e.home.abbr} ${pct(P.ml.home)}` : ''}${S.kal?.[e.id] ? ' · <span class="credit">Data: Kalshi</span>' : ''}</div>` : (e.state !== 'post' && P?.ml ? `<div class="src">No sportsbook line posted yet · <span class="credit">Data: Polymarket</span> ${esc(e.away.abbr)} ${pct(P.ml.away)} / ${esc(e.home.abbr)} ${pct(P.ml.home)}</div>` : `<div class="src">${e.state === 'post' ? 'Final — pre-game lines are not kept for finished games.' : 'No odds posted yet for this game.'}</div>`)}
   <div class="actions"><button class="btn sm" data-act="intel" data-id="${e.id}">Details</button><button class="btn sm" data-act="desk" data-id="${e.id}">Desk grade</button><button class="btn sm" data-act="track" data-id="${e.id}">Track bet</button></div></div>`;
 }
 export const ctx = {};
@@ -121,10 +125,10 @@ const views = {
     return head() + V4.states(S, D, () => [['Following', favs], ['Live', nf(live)], ['Upcoming', nf(pre)], ['Final', nf(post)]].filter(x => x[1].length).map(([h, l]) => `<h3>${h} <span class="muted small num">${l.length}</span></h3><div class="grid2">${l.map(gameCard).join('')}</div>`).join('')); },
   odds() { if (!S.events.length) return head() + V4.states(S, D, () => ''); const ms = S.events.filter(e => e.state !== 'post').flatMap(markets); const h = LS.get('hist', {});
     const evs = ms.filter(m => m.quotes.length > 1 && m.ev > 0).sort((a, b) => b.ev - a.ev);
-    const arbs = []; for (let i = 0; i < ms.length; i += 2) { const a = ms[i], b = ms[i + 1]; if (b && a.e === b.e && a.market === b.market && a.best && b.best) { const r = C.arb(a.best.price, b.best.price); if (r.isArb) arbs.push({ a, b, r }); } }
+    const arbs = []; for (let i = 0; i < ms.length; i += 2) { const a = ms[i], b = ms[i + 1]; if (b && a.e === b.e && a.market === b.market && a.best && b.best && !a.threeWay) { const r = C.arb(a.best.price, b.best.price); if (r.isArb) arbs.push({ a, b, r }); } }
     return head() + `<div class="card"><b>+EV finder</b> <span class="muted small">best available price vs. consensus fair probability (avg of de-vigged book + prediction markets). Free.</span>
     ${evs.length ? `<table><tr><th>Game</th><th>Bet</th><th>Best</th><th>${V4.gl('No-vig', 'Fair')}</th><th>${V4.gl('EV')}</th></tr>${evs.slice(0, 15).map(m => `<tr><td>${esc(m.e.name)}</td><td>${esc(m.label)}</td><td>${C.fmtAm(m.best.price)} <span class="muted small">${esc(m.best.book)}</span></td><td>${pct(m.fair)}</td><td class="mv-up num">${V4.edgeBar(m.ev)} ▲ ${(m.ev * 100).toFixed(1)}%</td></tr>`).join('')}</table>` : '<div class="muted">No positive-EV prices right now across the sources loaded.</div>'}</div>
-    <div class="card"><b>Arbitrage scan</b> ${arbs.length ? arbs.map(x => `<div>${esc(x.a.e.name)}: ${esc(x.a.label)} ${C.fmtAm(x.a.best.price)} @${esc(x.a.best.book)} + ${esc(x.b.label)} ${C.fmtAm(x.b.best.price)} @${esc(x.b.best.book)} → ${(x.r.margin * 100).toFixed(2)}%})</div>`).join('') : '<span class="muted">none found in loaded sources</span>'}</div>
+    <div class="card"><b>Arbitrage scan</b> ${arbs.length ? arbs.map(x => `<div>${esc(x.a.e.name)}: ${esc(x.a.label)} ${C.fmtAm(x.a.best.price)} @${esc(x.a.best.book)} + ${esc(x.b.label)} ${C.fmtAm(x.b.best.price)} @${esc(x.b.best.book)} → ${(x.r.margin * 100).toFixed(2)}%</div>`).join('') : '<span class="muted">none found in loaded sources</span>'}</div>
     ${S.events.filter(e => e.state !== 'post' && e.odds).map(e => { const m = markets(e); const hs = h[e.id] || [];
       return `<div class="card"><div class="status"><b>${esc(e.away.name)} @ ${esc(e.home.name)}</b><span>${esc(e.state === 'pre' ? tm(e.start) : e.detail)}</span></div>
       <table><tr><th>Bet</th><th>Open</th><th>${esc(e.odds.provider)}</th><th>Poly</th><th>Kalshi</th><th>Best</th><th>No-vig fair</th></tr>${m.map(x => { const q = b => x.quotes.find(y => y.book.startsWith(b)); return `<tr><td>${esc(x.label)}</td><td>${C.fmtAm(x.open)}${x.openLine != null && x.openLine !== x.line ? ' (' + x.openLine + ')' : ''}</td><td>${C.fmtAm(x.price)}</td><td>${q('Polymarket') ? `${C.fmtAm(q('Polymarket').price)} <span class="muted small">${Math.round(q('Polymarket').prob * 100)}¢</span>` : '<span class="muted" title="no market">—</span>'}</td><td>${q('Kalshi') ? C.fmtAm(q('Kalshi').price) : '—'}</td><td><b>${C.fmtAm(x.best?.price)}</b></td><td>${pct(x.src[0].prob)} (${C.fmtAm(C.probToAm(x.src[0].prob))})</td></tr>`; }).join('')}</table><div class="src"><span class="credit">Data: Polymarket</span> · <span class="credit">Data: Kalshi</span> — display only, no trading links.</div>
@@ -261,12 +265,15 @@ function acctCard() { const u = A.user; if (u) setTimeout(pkDraw, 0);
   <div class="row" style="margin-top:8px"><button class="btn pri" data-act="ein">Sign in</button><button class="btn" data-act="eup">Create account</button><button class="btn sm" data-act="ereset">Forgot password</button></div><div id="aMsg" class="small muted"></div><div class="src">Creating an account confirms you're 21+ and agree to the <a href="terms.html">Terms</a> and <a href="privacy.html">Privacy Policy</a>.</div>`}<div class="actions" style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px"><button class="btn sm" data-act="exjson">Export all (JSON)</button><button class="btn sm" data-act="excsv">Export bets (CSV)</button><button class="btn sm" data-act="plst">P/L statement (CSV)</button></div></div>`; }
 Object.assign(ctx, { go: t => { S.tab = t; history.replaceState(null, '', '#' + t); V5.transition(() => render()); scrollTo(0, 0); }, S, views, render: () => render(), load: () => load(), markets: e => markets(e), grade: m => grade(m), modal: h => modal(h), head: () => head(), acctCard: () => acctCard(), findM: k => findM(k), D, I });
 V5.init(ctx); Object.assign(views, V4.views(ctx)); ctx.importForm = () => importForm(); V4.deepLinks(ctx);
+ctx.toast = (m, u) => toast(m, u); V6.init(ctx); views.bug = () => V6.bugView();
+for (const k of ['odds', 'desk', 'props', 'trends']) { const o = views[k]; views[k] = () => (S.fetched && V4.quiet(S, D) ? head() + V4.states(S, D, () => '') : o()); }
+{ const o = views.odds; views.odds = () => { const h = o(); if (!S.events.length) return h; const i = h.indexOf('<div class="card"><b>Arbitrage scan'); const pb = V6.polyBoard(S); return i < 0 ? h + pb : h.slice(0, i) + pb + h.slice(i); }; }
 function render() {
-  $('#leagues').innerHTML = Object.entries(D.LEAGUES).map(([k, l]) => `<button class="chip ${k === S.league ? 'on' : ''}" data-lg="${k}">${l.n}</button>`).join('');
+  $('#leagues').innerHTML = Object.entries(D.LEAGUES).map(([k, l]) => `<button class="chip ${k === S.league ? 'on' : ''}${V4.isOff(k, D) ? ' off' : ''}" data-lg="${k}"${V4.isOff(k, D) ? ' title="Off-season"' : ''}>${l.n}${V4.isOff(k, D) ? '<small> off</small>' : ''}</button>`).join('');
   $('#leagues').classList.toggle('hide', !['today', 'scores', 'odds', 'desk', 'props', 'trends'].includes(S.tab));
   V4.nav(S);
   const keep = {}; V.querySelectorAll('input[id]:not([type=file]):not([type=checkbox]),textarea[id]').forEach(el => { if (el.value !== el.defaultValue) keep[el.id] = el.value; }); const foc = document.activeElement?.id;
-  V.innerHTML = views[S.tab](); for (const [k, v] of Object.entries(keep)) { const el = document.getElementById(k); if (el && el.value === el.defaultValue) el.value = v; } if (foc && V.contains(document.getElementById(foc))) document.getElementById(foc).focus(); V.querySelectorAll('.card').forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12))); if (S.tab === 'tools') { const pre = V4.calcPre(); if (pre) { if (pre.a) $('#tA').value = pre.a; if (pre.b) $('#tB').value = pre.b; } calc(); } V4.bumpScores(V); if (S.tab === 'record') V4.countUp('record', V);
+  V6.remember(S.tab); V.innerHTML = V6.helper(S.tab) + views[S.tab](); for (const [k, v] of Object.entries(keep)) { const el = document.getElementById(k); if (el && el.value === el.defaultValue) el.value = v; } if (foc && V.contains(document.getElementById(foc))) document.getElementById(foc).focus(); V.querySelectorAll('.card').forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12))); if (S.tab === 'tools') { const pre = V4.calcPre(); if (pre) { if (pre.a) $('#tA').value = pre.a; if (pre.b) $('#tB').value = pre.b; } calc(); } V4.bumpScores(V); if (S.tab === 'record') V4.countUp('record', V);
 }
 function calc() { const a = C.parseAm($('#tA').value), b = C.parseAm($('#tB').value), p = parseFloat($('#tP').value) / 100, x = C.parseAm($('#tX').value); const M = LS.get('devig', 'multiplicative'), dv = a && b && C.devig([a, b], M), n = dv && { p1: dv.probs[0], p2: dv.probs[1], fair1: dv.fair[0], fair2: dv.fair[1], hold: dv.hold };
   $('#tOut').innerHTML = n ? `Implied: ${pct(C.amToProb(a))} / ${pct(C.amToProb(b))} · hold ${(n.hold * 100).toFixed(2)}%<br>No-vig fair (${esc(C.DEVIG_NAMES[M])}): <b>${pct(n.p1)} (${C.fmtAm(n.fair1)})</b> / <b>${pct(n.p2)} (${C.fmtAm(n.fair2)})</b>${x ? `<br>EV of A at ${C.fmtAm(x)} vs fair: <b>${(C.ev(n.p1, x) * 100).toFixed(2)}%</b>` : ''}${p > 0 && p < 1 ? `<br>EV of A at ${C.fmtAm(x || a)} with your ${pct(p)}: <b>${(C.ev(p, x || a) * 100).toFixed(2)}%</b> · Desk tier ${C.tierOf(p)}` : ''}${C.arb(a, b).isArb ? '<br>Combined implied below 100% across these prices.' : ''}` : 'Enter two American prices (e.g. -110, +125).'; }
