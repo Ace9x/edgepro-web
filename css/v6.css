@@ -37,3 +37,4 @@
 .ace-btn .ds-ic{color:#000!important}.ace-btn{min-width:48px}
 .cap-stage *{animation:none!important;transition:none!important}.cap-stage .fade-in,.cap-stage .card{opacity:1!important;transform:none!important}
 .pm-more summary{min-height:44px;display:flex;align-items:center;color:#06C167;font-weight:700;cursor:pointer}
+.pm-n b{white-space:nowrap;font-size:16px}
