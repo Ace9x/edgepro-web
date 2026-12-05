@@ -38,3 +38,4 @@
 .cap-stage *{animation:none!important;transition:none!important}.cap-stage .fade-in,.cap-stage .card{opacity:1!important;transform:none!important}
 .pm-more summary{min-height:44px;display:flex;align-items:center;color:#06C167;font-weight:700;cursor:pointer}
 .pm-n b{white-space:nowrap;font-size:16px}
+@media (max-width:480px){.pm-n{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr) auto;gap:6px 6px}.pm-n b{font-size:15px}.pm-n .pm-v{min-width:56px;padding:0 10px}}
