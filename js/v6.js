@@ -29,14 +29,8 @@ const HELP = {
   limits: ['Limits', 'Your own guard rails, counted in number of picks, never money.', ['Set a weekly cap or a daily stop; EdgePro pauses tracking when you hit it.', 'Help is always available at 1-800-GAMBLER.']],
   bug: ['Report a bug', 'Tell us what looked wrong. Screenshots help most.', ['Capture this screen grabs what EdgePro is showing; Add screenshot lets you attach one from your phone.', 'We attach the sport, screen, browser and the feed status automatically so you do not have to.', 'No account and no personal details needed.']],
 };
-export function helper(tab) { const h = HELP[tab]; if (!h) return ''; const seen = LSg('help_seen', {}); const first = !seen[tab];
-  // Phones: keep the summary row, start collapsed so the first card is on screen. Desktop still opens on first visit.
-  const narrow = typeof matchMedia === 'function' && matchMedia('(max-width:899px)').matches;
-  let open = first && !narrow;
-  const live = typeof document !== 'undefined' ? document.querySelector('details.helper') : null;
-  if (live?.dataset.tab === tab) open = live.open; // keep a tap-open helper open across live re-renders
-  if (first) { seen[tab] = 1; LSs('help_seen', seen); }
-  return `<details class="helper" data-tab="${esc(tab)}"${open ? ' open' : ''}><summary>${ic('more')}<span><b>What's on this screen</b> · ${esc(h[0])}</span></summary><p>${esc(h[1])}</p><ul>${h[2].map(x => `<li>${esc(x)}</li>`).join('')}</ul>${tab === 'bug' ? '' : `<p class="small"><button class="lnk" data-t="bug">Something look wrong? Report a bug</button></p>`}</details>`; }
+export function helper(tab) { const h = HELP[tab]; if (!h) return ''; const seen = LSg('help_seen', {}); const open = !seen[tab]; if (open) { seen[tab] = 1; LSs('help_seen', seen); }
+  return `<details class="helper"${open ? ' open' : ''}><summary>${ic('more')}<span><b>What's on this screen</b> · ${esc(h[0])}</span></summary><p>${esc(h[1])}</p><ul>${h[2].map(x => `<li>${esc(x)}</li>`).join('')}</ul>${tab === 'bug' ? '' : `<p class="small"><button class="lnk" data-t="bug">Something look wrong? Report a bug</button></p>`}</details>`; }
 
 // ---------- Polymarket board ----------
 /** PLAY / LEAN / SIT for a Polymarket ask. PLAY needs a real, confirmed edge: +3 pts or more over the ask from 2+ non-Polymarket sources at a price better than −151.
