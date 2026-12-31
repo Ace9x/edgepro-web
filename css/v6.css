@@ -9,7 +9,12 @@
 .helper ul{margin:0 0 10px;padding-left:18px;color:#A1A1A6;font-size:13px;line-height:1.5}
 .helper li{margin:2px 0}
 .helper .lnk{color:#06C167;background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer;min-height:32px}
-.chip.off{opacity:.55}.chip.off small{font-size:11px;font-weight:600;margin-left:4px;color:#8E8E93}.chip.on.off small{color:#555}
+.chip.off{opacity:.55}.chip.off small{font-size:12px;font-weight:600;margin-left:4px;color:#8E8E93}.chip.on.off small{color:#555}
+#rg a[href^="tel:"]{white-space:nowrap}
+#rg{flex-wrap:wrap}
+/* Today empty sections: same dark cards, less padding so more of the list fits. Headings and the full sentence stay. */
+#view .sec h3{margin:10px 0 6px}
+#view .sec .card.none,#view .card.none{padding:10px 16px;margin:4px 0 8px}
 .offseason .state{padding:18px 6px}.offseason .actions{flex-wrap:wrap;gap:8px}
 /* Polymarket board */
 .pm-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
